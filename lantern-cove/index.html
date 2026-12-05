@@ -1,29 +1,29 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lantern Cove</title>
+<title>등불 포구</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
 <style>
 /* VOICE occasion: a hushed night game with one warm glow
    IDEA the keeper of a harbour lamp; the beam is the only tool you have
    PICTURE top-down cove at night: rocks, piers, little boats with lanterns, one sweeping beam
    COLOUR ink-violet sea, lamp cream, coral for danger and the lighthouse stripe
-   TYPE Fredoka 600 + Nunito
+   TYPE Jua + Gowun Dodum
    LAYOUT small title row with score on the right, board full width beneath; phone gets a portrait board */
 :root{color-scheme:dark;--bg:#0c0a1f;--ink:#efeaff;--mut:#a69fce;--lamp:#ffe9c7;--cor:#ff6f59;--sea:#17133d}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
 .wrap{max-width:1100px;margin:0 auto;padding:20px max(16px,3vw) 28px}
 header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 24px;margin-bottom:14px}
-h1{font:600 clamp(30px,5vw,44px)/1.05 Fredoka,Nunito,sans-serif;letter-spacing:-.02em;margin:0}
+h1{font:400 clamp(30px,5vw,44px)/1.1 Jua,sans-serif;letter-spacing:-.01em;margin:0}
 .sub{color:var(--mut);margin:4px 0 0}
 .hud{display:flex;gap:22px;font-variant-numeric:tabular-nums}
 .hud>div{display:grid;gap:4px}
-.hud b{font:600 26px/1 Fredoka,sans-serif}
+.hud b{font:400 26px/1 Jua,sans-serif}
 .hud span{color:var(--mut);font-size:13px}
 .lives{display:flex;align-items:center;height:26px}
 .lives i{width:13px;height:13px;border-radius:50%;background:var(--lamp);margin-right:6px;box-shadow:0 0 10px #ffd38a}
@@ -32,13 +32,13 @@ h1{font:600 clamp(30px,5vw,44px)/1.05 Fredoka,Nunito,sans-serif;letter-spacing:-
 .fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;outline:none}
 .card{position:absolute;right:16px;bottom:16px;max-width:320px;background:rgba(18,14,48,.9);border:1px solid #3a3378;border-radius:14px;padding:16px 18px}
 .card[hidden]{display:none}
-.card h2{font:600 22px/1.1 Fredoka,sans-serif;margin:0 0 6px}
+.card h2{font:400 22px/1.2 Jua,sans-serif;margin:0 0 6px}
 .card p{margin:0 0 14px;color:#d4cdf5;font-size:15px}
-button{font:600 16px Fredoka,sans-serif;min-height:44px;padding:0 22px;border-radius:999px;border:0;background:var(--lamp);color:#1a1440;cursor:pointer}
+button{font:400 17px Jua,sans-serif;min-height:44px;padding:0 22px;border-radius:999px;border:0;background:var(--lamp);color:#1a1440;cursor:pointer}
 button:hover{background:#fff4de}
 button:focus-visible{outline:3px solid var(--cor);outline-offset:3px}
 .help{color:var(--mut);font-size:14px;margin:12px 2px 0}
-kbd{font:600 13px Nunito,sans-serif;border:1px solid #3a3378;border-radius:5px;padding:0 5px;color:var(--ink)}
+kbd{font:600 13px system-ui,sans-serif;border:1px solid #3a3378;border-radius:5px;padding:0 5px;color:var(--ink)}
 @media(max-width:600px){.card{left:12px;right:12px;bottom:12px;max-width:none}.hud{gap:16px}}
 </style>
 </head>
@@ -46,24 +46,24 @@ kbd{font:600 13px Nunito,sans-serif;border:1px solid #3a3378;border-radius:5px;p
 <div class="wrap">
 <header>
   <div>
-    <h1>Lantern Cove</h1>
-    <p class="sub">Keep the light. Bring the boats home.</p>
+    <h1>등불 포구</h1>
+    <p class="sub">불을 밝혀 배들을 집으로 데려오세요.</p>
   </div>
   <div class="hud">
-    <div><span>Score</span><b id="sc">0</b></div>
-    <div><span>Hulls left</span><div class="lives" id="lv"></div></div>
-    <div><span>Best</span><b id="bs">0</b></div>
+    <div><span>점수</span><b id="sc">0</b></div>
+    <div><span>남은 배</span><div class="lives" id="lv"></div></div>
+    <div><span>최고</span><b id="bs">0</b></div>
   </div>
 </header>
 <div class="fig" id="fig">
-  <canvas id="cv" tabindex="0" aria-label="Night harbour game board"></canvas>
+  <canvas id="cv" tabindex="0" aria-label="밤바다 항구 게임판"></canvas>
   <div class="card" id="card">
-    <h2 id="ct">Keep the light</h2>
-    <p id="cp">Fishing boats are lost in the dark. Sweep the beam over them and they steer for the harbour; leave them unlit and they drift onto the rocks. A blinking red lantern means trouble ahead. Ferries are worth 3.</p>
-    <button id="go" type="button">Light the lamp</button>
+    <h2 id="ct">등대를 지켜라</h2>
+    <p id="cp">어둠 속에서 고깃배들이 길을 잃었어요. 불빛을 비추면 배가 항구로 향하고, 비추지 않으면 표류하다 암초에 부딪혀요. 빨간 등이 깜빡이면 위험 신호예요. 큰 여객선은 3점!</p>
+    <button id="go" type="button">등불 켜기</button>
   </div>
 </div>
-<p class="help">Move or drag on the water to aim the beam, or use <kbd>←</kbd> <kbd>→</kbd>. <kbd>Space</kbd> pauses.</p>
+<p class="help">바다 위에서 마우스를 움직이거나 드래그해서 불빛을 조준하세요. <kbd>←</kbd> <kbd>→</kbd> 키도 됩니다. <kbd>Space</kbd>는 일시정지.</p>
 </div>
 <script>
 {
@@ -104,7 +104,7 @@ function size(){
   const w=fig.clientWidth,h=fig.clientHeight;dpr=Math.min(window.devicePixelRatio||1,2);
   cv.width=dk.width=Math.max(1,Math.round(w*dpr));cv.height=dk.height=Math.max(1,Math.round(h*dpr));
   sc=Math.min(w/WW,h/WH);ox=(w-WW*sc)/2;oy=(h-WH*sc)/2;
-  if(changed){fx=[];S.mode='ready';S.paused=false;seedDemo();showCard('Keep the light',el('cp').dataset.intro,'Light the lamp')}
+  if(changed){fx=[];S.mode='ready';S.paused=false;seedDemo();showCard('등대를 지켜라',el('cp').dataset.intro,'등불 켜기')}
 }
 
 function spawn(x,y,h){
@@ -182,12 +182,12 @@ function over(){
   S.mode='over';
   if(S.score>S.best){S.best=S.score;try{localStorage.setItem('cove-best',String(S.best))}catch(e){}}
   hud();
-  showCard('The cove goes dark',`${S.home} boat${S.home===1?'':'s'} brought home for ${S.score} point${S.score===1?'':'s'}. Best so far: ${S.best}.`,'Light it again');
+  showCard('포구가 어두워졌어요',`배 ${S.home}척을 무사히 데려와 ${S.score}점을 얻었어요. 최고 기록: ${S.best}점.`,'다시 불 밝히기');
 }
 function pause(on){
   if(S.mode!=='play')return;
   S.paused=on;
-  if(on)showCard('Paused','The boats will wait for you.','Keep watch');else{el('card').hidden=true;cv.focus({preventScroll:true})}
+  if(on)showCard('일시정지','배들이 기다려 줄 거예요.','계속하기');else{el('card').hidden=true;cv.focus({preventScroll:true})}
 }
 function hud(){
   el('sc').textContent=S.score;el('bs').textContent=S.best;
@@ -264,7 +264,7 @@ function draw(){
   for(const f of fx){
     const p=f.t/f.life;
     if(f.k==='ring'){ctx.strokeStyle=`rgba(255,233,199,${1-p})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(f.x,f.y,10+p*46,0,TAU);ctx.stroke()}
-    else if(f.k==='txt'){ctx.fillStyle=`rgba(255,233,199,${1-p})`;ctx.font='600 24px Fredoka, sans-serif';ctx.fillText(f.s,f.x,f.y-p*34)}
+    else if(f.k==='txt'){ctx.fillStyle=`rgba(255,233,199,${1-p})`;ctx.font='24px Jua, sans-serif';ctx.fillText(f.s,f.x,f.y-p*34)}
     else{
       ctx.strokeStyle=`rgba(255,255,255,${(1-p)*.7})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(f.x,f.y,6+p*30,0,TAU);ctx.stroke();
       ctx.fillStyle=f.c;ctx.globalAlpha=1-p;
