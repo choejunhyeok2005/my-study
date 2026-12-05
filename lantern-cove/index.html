@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lantern Cove</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a hushed night game with one warm glow
+   IDEA the keeper of a harbour lamp; the beam is the only tool you have
+   PICTURE top-down cove at night: rocks, piers, little boats with lanterns, one sweeping beam
+   COLOUR ink-violet sea, lamp cream, coral for danger and the lighthouse stripe
+   TYPE Fredoka 600 + Nunito
+   LAYOUT small title row with score on the right, board full width beneath; phone gets a portrait board */
+:root{color-scheme:dark;--bg:#0c0a1f;--ink:#efeaff;--mut:#a69fce;--lamp:#ffe9c7;--cor:#ff6f59;--sea:#17133d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:20px max(16px,3vw) 28px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 24px;margin-bottom:14px}
+h1{font:600 clamp(30px,5vw,44px)/1.05 Fredoka,Nunito,sans-serif;letter-spacing:-.02em;margin:0}
+.sub{color:var(--mut);margin:4px 0 0}
+.hud{display:flex;gap:22px;font-variant-numeric:tabular-nums}
+.hud>div{display:grid;gap:4px}
+.hud b{font:600 26px/1 Fredoka,sans-serif}
+.hud span{color:var(--mut);font-size:13px}
+.lives{display:flex;align-items:center;height:26px}
+.lives i{width:13px;height:13px;border-radius:50%;background:var(--lamp);margin-right:6px;box-shadow:0 0 10px #ffd38a}
+.lives i.off{background:#3a3363;box-shadow:none}
+.fig{position:relative;width:100%;aspect-ratio:1000/640;max-height:82vh;border-radius:18px;overflow:hidden;background:var(--sea);box-shadow:0 0 0 1px #2c2660 inset}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;outline:none}
+.card{position:absolute;right:16px;bottom:16px;max-width:320px;background:rgba(18,14,48,.9);border:1px solid #3a3378;border-radius:14px;padding:16px 18px}
+.card[hidden]{display:none}
+.card h2{font:600 22px/1.1 Fredoka,sans-serif;margin:0 0 6px}
+.card p{margin:0 0 14px;color:#d4cdf5;font-size:15px}
+button{font:600 16px Fredoka,sans-serif;min-height:44px;padding:0 22px;border-radius:999px;border:0;background:var(--lamp);color:#1a1440;cursor:pointer}
+button:hover{background:#fff4de}
+button:focus-visible{outline:3px solid var(--cor);outline-offset:3px}
+.help{color:var(--mut);font-size:14px;margin:12px 2px 0}
+kbd{font:600 13px Nunito,sans-serif;border:1px solid #3a3378;border-radius:5px;padding:0 5px;color:var(--ink)}
+@media(max-width:600px){.card{left:12px;right:12px;bottom:12px;max-width:none}.hud{gap:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Lantern Cove</h1>
+    <p class="sub">Keep the light. Bring the boats home.</p>
+  </div>
+  <div class="hud">
+    <div><span>Score</span><b id="sc">0</b></div>
+    <div><span>Hulls left</span><div class="lives" id="lv"></div></div>
+    <div><span>Best</span><b id="bs">0</b></div>
+  </div>
+</header>
+<div class="fig" id="fig">
+  <canvas id="cv" tabindex="0" aria-label="Night harbour game board"></canvas>
+  <div class="card" id="card">
+    <h2 id="ct">Keep the light</h2>
+    <p id="cp">Fishing boats are lost in the dark. Sweep the beam over them and they steer for the harbour; leave them unlit and they drift onto the rocks. A blinking red lantern means trouble ahead. Ferries are worth 3.</p>
+    <button id="go" type="button">Light the lamp</button>
+  </div>
+</div>
+<p class="help">Move or drag on the water to aim the beam, or use <kbd>←</kbd> <kbd>→</kbd>. <kbd>Space</kbd> pauses.</p>
+</div>
+<script>
+{
+const fig=document.getElementById('fig'),cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const dk=document.createElement('canvas'),dc=dk.getContext('2d');
+const el=id=>document.getElementById(id);
+const HW=0.17,TAU=Math.PI*2;
+let WW=1000,WH=640,sc=1,ox=0,oy=0,dpr=1,booted=false;
+let LH={x:0,y:0},HB={x:0,y:0},lands=[],rocks=[],obs=[],boats=[],fx=[],waves=[];
+let seed=1;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const S={mode:'ready',score:0,lives:3,best:0,beam:-.2,aim:-.2,t:0,next:1,home:0,paused:false};
+try{S.best=+localStorage.getItem('cove-best')||0}catch(e){}
+const keys={};
+const jag=()=>Array.from({length:10},()=>.8+rnd()*.28);
+
+function world(){
+  const portrait=fig.clientWidth<600;
+  const w=portrait?600:1000,h=portrait?820:640;
+  if(w===WW&&h===WH&&rocks.length)return false;
+  WW=w;WH=h;fig.style.aspectRatio=w+' / '+h;
+  seed=(Date.now()%2147483000)+1;
+  LH={x:WW*.065,y:WH*.4};HB={x:WW*.035,y:WH*.78};
+  const m=Math.min(WW,WH);
+  lands=[{x:-WW*.02,y:WH*.4,r:m*.19},{x:-WW*.03,y:WH*1.03,r:m*.2},{x:WW*.02,y:-WH*.05,r:m*.14}];
+  for(const l of lands){l.pts=jag();l.land=1}
+  rocks=[];let tries=0;const n=portrait?6:8;
+  while(rocks.length<n&&tries++<800){
+    const r=14+rnd()*16,x=WW*(.3+rnd()*.55),y=WH*(.08+rnd()*.84);
+    if(rocks.every(o=>Math.hypot(o.x-x,o.y-y)>o.r+r+80)&&Math.hypot(HB.x-x,HB.y-y)>170)rocks.push({x,y,r,pts:jag()});
+  }
+  obs=lands.concat(rocks);
+  waves=Array.from({length:portrait?60:80},()=>({x:rnd()*WW,y:rnd()*WH,l:8+rnd()*18,p:rnd()*TAU}));
+  return true;
+}
+
+function size(){
+  const changed=world();
+  const w=fig.clientWidth,h=fig.clientHeight;dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=dk.width=Math.max(1,Math.round(w*dpr));cv.height=dk.height=Math.max(1,Math.round(h*dpr));
+  sc=Math.min(w/WW,h/WH);ox=(w-WW*sc)/2;oy=(h-WH*sc)/2;
+  if(changed){fx=[];S.mode='ready';S.paused=false;seedDemo();showCard('Keep the light',el('cp').dataset.intro,'Light the lamp')}
+}
+
+function spawn(x,y,h){
+  const big=rnd()<.2;
+  boats.push({x:x??WW+20,y:y??WH*(.1+rnd()*.8),h:h??Math.PI+(rnd()-.5)*.6,turn:0,big,v:big?24:34,len:big?42:26,w:big?14:10,
+    col:big?'#f4f1ff':['#ff6f59','#ffd166','#8fd3ff'][Math.floor(rnd()*3)],trail:[],tt:0,lit:false,danger:false,blink:rnd()*TAU});
+}
+function seedDemo(){
+  boats=[];spawn(WW*.56,WH*.34,Math.PI*1.08);spawn(WW*.8,WH*.64,Math.PI*.95);spawn(WW*.38,WH*.62,Math.PI*.86);
+  S.beam=S.aim=Math.atan2(WH*.34-LH.y,WW*.56-LH.x);S.next=2.5;
+}
+
+function step(dt){
+  S.t+=dt;
+  if(S.mode==='ready')S.aim=Math.sin(S.t*.45)*.75+.1;
+  else if(S.mode==='play'){
+    if(keys.ArrowLeft||keys.ArrowUp)S.aim-=1.6*dt;
+    if(keys.ArrowRight||keys.ArrowDown)S.aim+=1.6*dt;
+  }
+  S.aim=Math.max(-1.45,Math.min(1.45,S.aim));
+  const d=S.aim-S.beam,mx=2.6*dt;S.beam+=Math.max(-mx,Math.min(mx,d));
+  S.next-=dt;
+  if(S.next<=0){
+    if(S.mode==='play'||boats.length<5)spawn();
+    S.next=S.mode==='play'?Math.max(1.2,4.2-S.t*.035)*(.7+rnd()*.6):3.2;
+  }
+  for(const b of boats){
+    const dx=b.x-LH.x,dy=b.y-LH.y,dist=Math.max(1,Math.hypot(dx,dy));
+    let da=Math.atan2(dy,dx)-S.beam;da=Math.atan2(Math.sin(da),Math.cos(da));
+    b.lit=Math.abs(da)<HW+b.len/2/dist;
+    if(b.lit){
+      let tx=HB.x-b.x,ty=HB.y-b.y;const tl=Math.hypot(tx,ty);tx/=tl;ty/=tl;
+      for(const o of obs){
+        const ex=b.x-o.x,ey=b.y-o.y,ed=Math.hypot(ex,ey),gap=ed-o.r;
+        if(gap<95){const k=(95-gap)/95*2.4,s=Math.sign(tx*-ey+ty*ex)||1;tx+=ex/ed*k-ey/ed*k*.8*s;ty+=ey/ed*k+ex/ed*k*.8*s}
+      }
+      const dh=Math.atan2(Math.sin(Math.atan2(ty,tx)-b.h),Math.cos(Math.atan2(ty,tx)-b.h));
+      b.h+=Math.max(-1.9*dt,Math.min(1.9*dt,dh));b.turn*=.9;
+    }else{
+      b.turn+=(rnd()-.5)*dt*1.8;b.turn=Math.max(-.38,Math.min(.38,b.turn));b.h+=b.turn*dt;
+    }
+    const hx=Math.cos(b.h),hy=Math.sin(b.h);b.danger=false;
+    for(const o of obs){
+      const ex=o.x-b.x,ey=o.y-b.y,t=ex*hx+ey*hy;
+      if(t>0&&t<140+o.r){const px=ex-hx*t,py=ey-hy*t;if(px*px+py*py<(o.r+b.w)**2){b.danger=true;break}}
+    }
+    const v=b.v*(b.lit?1.2:1);b.x+=hx*v*dt;b.y+=hy*v*dt;
+    b.tt+=dt;if(b.tt>.08){b.tt=0;b.trail.push(b.x,b.y);if(b.trail.length>36)b.trail.splice(0,2)}
+    if(Math.hypot(b.x-HB.x,b.y-HB.y)<30){b.gone=true;home(b)}
+    else if(obs.some(o=>Math.hypot(b.x-o.x,b.y-o.y)<o.r*.95+b.w*.5)){b.gone=true;crash(b)}
+    else if(b.x<-60||b.x>WW+90||b.y<-60||b.y>WH+60)b.gone=true;
+  }
+  boats=boats.filter(b=>!b.gone);
+  fx=fx.filter(f=>(f.t+=dt)<f.life);
+}
+
+function home(b){
+  const p=b.big?3:1;
+  fx.push({k:'ring',x:HB.x,y:HB.y,t:0,life:1});
+  if(S.mode!=='play')return;
+  S.score+=p;S.home++;fx.push({k:'txt',x:HB.x+40,y:HB.y-10,s:'+'+p,t:0,life:1.2});hud();
+}
+function crash(b){
+  fx.push({k:'splash',x:b.x,y:b.y,t:0,life:1.3,c:b.col,parts:Array.from({length:14},()=>({a:rnd()*TAU,v:20+rnd()*50}))});
+  if(S.mode!=='play')return;
+  S.lives--;hud();if(S.lives<=0)over();
+}
+
+function showCard(t,p,btn){el('ct').textContent=t;el('cp').textContent=p;el('go').textContent=btn;el('card').hidden=false}
+function start(){
+  S.mode='play';S.score=0;S.lives=3;S.home=0;S.t=0;S.next=.6;S.paused=false;fx=[];boats=[];
+  el('card').hidden=true;hud();cv.focus({preventScroll:true});
+}
+function over(){
+  S.mode='over';
+  if(S.score>S.best){S.best=S.score;try{localStorage.setItem('cove-best',String(S.best))}catch(e){}}
+  hud();
+  showCard('The cove goes dark',`${S.home} boat${S.home===1?'':'s'} brought home for ${S.score} point${S.score===1?'':'s'}. Best so far: ${S.best}.`,'Light it again');
+}
+function pause(on){
+  if(S.mode!=='play')return;
+  S.paused=on;
+  if(on)showCard('Paused','The boats will wait for you.','Keep watch');else{el('card').hidden=true;cv.focus({preventScroll:true})}
+}
+function hud(){
+  el('sc').textContent=S.score;el('bs').textContent=S.best;
+  el('lv').innerHTML=[0,1,2].map(i=>`<i class="${i<S.lives?'':'off'}"></i>`).join('');
+}
+
+function blob(c,o,s,ox2=0,oy2=0){
+  c.beginPath();const n=o.pts.length;
+  for(let i=0;i<=n;i++){const a=i/n*TAU,r=o.r*s*o.pts[i%n],x=o.x+ox2+Math.cos(a)*r,y=o.y+oy2+Math.sin(a)*r;i?c.lineTo(x,y):c.moveTo(x,y)}
+  c.closePath();
+}
+function cone(c,R){c.beginPath();c.moveTo(LH.x,LH.y);c.arc(LH.x,LH.y,R,S.beam-HW,S.beam+HW);c.closePath()}
+function hull(L,W,x,y){
+  ctx.beginPath();ctx.moveTo(L/2+x,y);ctx.quadraticCurveTo(L*.1+x,-W/2+y,-L/2+x,-W*.4+y);ctx.lineTo(-L/2+x,W*.4+y);ctx.quadraticCurveTo(L*.1+x,W/2+y,L/2+x,y);ctx.fill();
+}
+function glow(c,x,y,r,col,a){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(${col},${a})`);g.addColorStop(1,`rgba(${col},0)`);c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,TAU);c.fill()}
+const W2=()=>[dpr*sc,0,0,dpr*sc,dpr*ox,dpr*oy];
+
+function draw(){
+  const T=S.t,R=Math.hypot(WW,WH);
+  ctx.setTransform(1,0,0,1,0,0);ctx.globalCompositeOperation='source-over';
+  ctx.fillStyle='#17133d';ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.setTransform(...W2());
+  ctx.strokeStyle='rgba(170,160,255,.16)';ctx.lineWidth=1.5;ctx.lineCap='round';ctx.beginPath();
+  for(const w of waves){const x=(w.x+T*6)%(WW+40)-20,y=w.y+Math.sin(T+w.p)*2;ctx.moveTo(x,y);ctx.quadraticCurveTo(x+w.l/2,y-3,x+w.l,y)}
+  ctx.stroke();
+  for(const o of obs){
+    ctx.strokeStyle='rgba(235,230,255,.22)';ctx.lineWidth=2;blob(ctx,o,1.1+Math.sin(T*1.4+o.x)*.03);ctx.stroke();
+    ctx.fillStyle='rgba(0,0,0,.3)';blob(ctx,o,1,4,5);ctx.fill();
+    ctx.fillStyle=o.land?'#2a2350':'#352d61';blob(ctx,o,1);ctx.fill();
+    ctx.fillStyle=o.land?'#3b3a6e':'#5a4f92';blob(ctx,o,.72,-o.r*.12,-o.r*.14);ctx.fill();
+    if(o.land){ctx.fillStyle='#3f5272';blob(ctx,o,.5,-o.r*.18,-o.r*.2);ctx.fill()}
+  }
+  ctx.strokeStyle='#8a7fc4';ctx.lineWidth=6;ctx.lineCap='butt';ctx.beginPath();
+  ctx.moveTo(0,HB.y-34);ctx.lineTo(HB.x+34,HB.y-34);ctx.moveTo(0,HB.y+34);ctx.lineTo(HB.x+34,HB.y+34);ctx.stroke();
+  for(const b of boats){
+    if(b.trail.length>3){
+      ctx.strokeStyle='rgba(225,220,255,.25)';ctx.lineWidth=b.big?3:2;ctx.lineCap='round';ctx.beginPath();
+      ctx.moveTo(b.trail[0],b.trail[1]);for(let i=2;i<b.trail.length;i+=2)ctx.lineTo(b.trail[i],b.trail[i+1]);ctx.lineTo(b.x,b.y);ctx.stroke();
+    }
+    ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.h);
+    ctx.fillStyle='rgba(0,0,0,.35)';hull(b.len,b.w,2,3);
+    ctx.fillStyle=b.col;hull(b.len,b.w,0,0);
+    ctx.fillStyle=b.big?'#ff6f59':'rgba(255,255,255,.85)';ctx.fillRect(-b.len*.28,-b.w*.27,b.len*.32,b.w*.54);
+    if(b.big){ctx.fillStyle='#2b2352';ctx.fillRect(-b.len*.05,-b.w*.12,b.len*.07,b.w*.24)}
+    ctx.restore();
+  }
+  // night
+  dc.setTransform(1,0,0,1,0,0);dc.globalCompositeOperation='source-over';dc.clearRect(0,0,dk.width,dk.height);
+  dc.fillStyle='rgba(6,4,20,.8)';dc.fillRect(0,0,dk.width,dk.height);
+  dc.setTransform(...W2());dc.globalCompositeOperation='destination-out';
+  const rg=dc.createRadialGradient(LH.x,LH.y,10,LH.x,LH.y,R);rg.addColorStop(0,'rgba(0,0,0,1)');rg.addColorStop(1,'rgba(0,0,0,.6)');
+  dc.fillStyle=rg;cone(dc,R);dc.fill();
+  glow(dc,LH.x,LH.y,95,'0,0,0',.9);glow(dc,HB.x,HB.y,80,'0,0,0',.8);
+  for(const b of boats)glow(dc,b.x,b.y,26,'0,0,0',.55);
+  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(dk,0,0);
+  ctx.setTransform(...W2());
+  ctx.globalCompositeOperation='lighter';
+  const bg=ctx.createRadialGradient(LH.x,LH.y,0,LH.x,LH.y,R*.9);bg.addColorStop(0,'rgba(255,225,170,.26)');bg.addColorStop(1,'rgba(255,225,170,0)');
+  ctx.fillStyle=bg;cone(ctx,R);ctx.fill();
+  ctx.globalCompositeOperation='source-over';
+  for(const b of boats){
+    const warn=b.danger&&!b.lit&&Math.sin(T*10+b.blink)>0;
+    glow(ctx,b.x,b.y,warn?16:10,warn?'255,111,89':'255,226,168',.45);
+    ctx.fillStyle=warn?'#ff6f59':'#ffe9c7';ctx.beginPath();ctx.arc(b.x,b.y,2.4,0,TAU);ctx.fill();
+  }
+  for(const [x,y,c] of [[HB.x+34,HB.y-34,'255,90,80'],[HB.x+34,HB.y+34,'110,255,170']]){
+    const on=Math.sin(T*2.2)>-.3;glow(ctx,x,y,on?16:9,c,.6);ctx.fillStyle=`rgb(${c})`;ctx.beginPath();ctx.arc(x,y,3,0,TAU);ctx.fill();
+  }
+  glow(ctx,LH.x,LH.y,46,'255,230,180',.35);
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.arc(LH.x+3,LH.y+4,16,0,TAU);ctx.fill();
+  for(const [r,c] of [[16,'#efeaff'],[12,'#ff6f59'],[8,'#efeaff'],[5,'#fff6dc']]){ctx.fillStyle=c;ctx.beginPath();ctx.arc(LH.x,LH.y,r,0,TAU);ctx.fill()}
+  ctx.fillStyle='#2a2350';ctx.beginPath();ctx.arc(LH.x-Math.cos(S.beam)*6,LH.y-Math.sin(S.beam)*6,2.4,0,TAU);ctx.fill();
+  for(const f of fx){
+    const p=f.t/f.life;
+    if(f.k==='ring'){ctx.strokeStyle=`rgba(255,233,199,${1-p})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(f.x,f.y,10+p*46,0,TAU);ctx.stroke()}
+    else if(f.k==='txt'){ctx.fillStyle=`rgba(255,233,199,${1-p})`;ctx.font='600 24px Fredoka, sans-serif';ctx.fillText(f.s,f.x,f.y-p*34)}
+    else{
+      ctx.strokeStyle=`rgba(255,255,255,${(1-p)*.7})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(f.x,f.y,6+p*30,0,TAU);ctx.stroke();
+      ctx.fillStyle=f.c;ctx.globalAlpha=1-p;
+      for(const q of f.parts){ctx.beginPath();ctx.arc(f.x+Math.cos(q.a)*q.v*p,f.y+Math.sin(q.a)*q.v*p,2.2,0,TAU);ctx.fill()}
+      ctx.globalAlpha=1;
+    }
+  }
+}
+
+let last=0;
+function frame(ts){
+  const dt=Math.min(.05,last?(ts-last)/1000:0);last=ts;
+  if(!S.paused)step(dt);
+  draw();requestAnimationFrame(frame);
+}
+
+function aimAt(e){const r=cv.getBoundingClientRect();const x=(e.clientX-r.left-ox)/sc,y=(e.clientY-r.top-oy)/sc;S.aim=Math.atan2(y-LH.y,x-LH.x)}
+cv.addEventListener('pointermove',e=>{if(S.mode==='play'&&!S.paused)aimAt(e)});
+cv.addEventListener('pointerdown',e=>{if(S.mode==='play'&&!S.paused){aimAt(e);try{cv.setPointerCapture(e.pointerId)}catch(_){}}});
+el('go').addEventListener('click',()=>{if(S.mode==='play'&&S.paused)pause(false);else start()});
+addEventListener('keydown',e=>{
+  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)&&e.target.tagName!=='BUTTON')e.preventDefault();
+  if(e.key===' '&&e.target.tagName!=='BUTTON'){if(S.mode==='play')pause(!S.paused);return}
+  keys[e.key]=true;
+});
+addEventListener('keyup',e=>{keys[e.key]=false});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.mode==='play'&&!S.paused)pause(true)});
+
+el('cp').dataset.intro=el('cp').textContent;
+const ro=new ResizeObserver(()=>{if(booted)size()});ro.observe(fig);
+const boot=d=>{if(d&&+d.best>S.best)S.best=+d.best;booted=true;size();hud();requestAnimationFrame(frame)};
+window.claude?.hot?.snapshot?.(()=>({best:S.best}));
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
